@@ -1,21 +1,17 @@
 {
-  "maj": "2026-12-08T05:58:47.381Z",
+  "maj": "2026-12-09T03:17:49.053Z",
   "taux": {
-    "EURUSD": 1.0865
+    "EURUSD": 1.0846
   },
   "echecs": [],
   "valeurs": {
     "GOOGL": {
-      "prix": 287.75,
-      "veille": 285.39001,
+      "prix": 284.54999,
+      "veille": 287.75,
       "devise": "USD",
       "nom": "Alphabet Inc. Class A Common Stock",
       "source": "twelvedata",
       "historique": [
-        {
-          "d": "2026-09-04",
-          "c": 338.43
-        },
         {
           "d": "2026-09-07",
           "c": 338.46
@@ -251,20 +247,20 @@
         {
           "d": "2026-12-08",
           "c": 287.75
+        },
+        {
+          "d": "2026-12-09",
+          "c": 284.55
         }
       ]
     },
     "MSFT": {
-      "prix": 458.57001,
-      "veille": 450,
+      "prix": 476.88,
+      "veille": 458.57001,
       "devise": "USD",
       "nom": "Microsoft Corporation Common Stock",
       "source": "twelvedata",
       "historique": [
-        {
-          "d": "2026-09-04",
-          "c": 499.55
-        },
         {
           "d": "2026-09-07",
           "c": 499.7
@@ -500,6 +496,10 @@
         {
           "d": "2026-12-08",
           "c": 458.57
+        },
+        {
+          "d": "2026-12-09",
+          "c": 476.88
         }
       ]
     }

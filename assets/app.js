@@ -18,6 +18,22 @@ let positions = [];
 let cours = { valeurs: {}, taux: {}, maj: null, echecs: [] };
 let rangEdite = null;
 
+// Mode discret : n'affiche que les performances (pourcentages), jamais un
+// montant en euros. Les chiffres ne sont pas floutés mais simplement pas écrits
+// dans la page — un flou CSS laisserait les montants dans le DOM, copiables et
+// lisibles sur une capture d'écran. Préférence propre à ce navigateur : elle
+// n'a aucune raison de voyager d'un PC à l'autre comme les positions.
+const CLE_DISCRET = "bourse:discret";
+
+function lireDiscret() {
+  try { return localStorage.getItem(CLE_DISCRET) === "1"; } catch { return false; }
+}
+function ecrireDiscret(valeur) {
+  try { localStorage.setItem(CLE_DISCRET, valeur ? "1" : "0"); } catch { /* stockage bloqué : valable pour cette visite seulement */ }
+}
+
+let discret = lireDiscret();
+
 const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 const eurosPrecis = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 const pourcent = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1).replace(".", ",")} %`;
@@ -177,17 +193,21 @@ function dessinerTreemap(lignes) {
       (boite.w < 92 || boite.h < 62 ? " petite" : "");
     cellule.style.cssText =
       `left:${boite.x}px;top:${boite.y}px;width:${boite.w}px;height:${boite.h}px`;
-    cellule.title =
-      `${item.nom} · ${eurosPrecis.format(item.valo)} · jour ${pourcent(item.jour)} · ` +
-      `plus-value ${pourcent(item.pvPct)}`;
+    const poids = Math.round((item.valo / total) * 100);
+    cellule.title = discret
+      ? `${item.nom} · jour ${pourcent(item.jour)} · plus-value ${pourcent(item.pvPct)} · ${poids} % du portefeuille`
+      : `${item.nom} · ${eurosPrecis.format(item.valo)} · jour ${pourcent(item.jour)} · ` +
+        `plus-value ${pourcent(item.pvPct)}`;
     cellule.addEventListener("click", () => ouvrirForm(positions.indexOf(
       positions.find((p) => p.ticker === item.ticker)
     )));
 
+    // Le poids reste affiché en mode discret : c'est une répartition, pas un
+    // montant — il ne dit rien de la somme investie.
     cellule.innerHTML =
       `<span class="t">${item.ticker}</span>` +
       `<span><span class="p">${pourcent(item.jour)}</span><br>` +
-      `<span class="m">${euros.format(item.valo)} · ${Math.round((item.valo / total) * 100)} %</span></span>`;
+      `<span class="m">${discret ? `${poids} % du portefeuille` : `${euros.format(item.valo)} · ${poids} %`}</span></span>`;
     zone.appendChild(cellule);
   }
 }
@@ -234,16 +254,31 @@ function rendre() {
   $("hero").hidden = !positions.length;
   $("vide").hidden = Boolean(positions.length);
 
-  $("valo").textContent = euros.format(valo);
-  $("valo-jour").textContent = `${eurosSignes(valo - veille)} aujourd'hui (${pourcent(jour)})`;
-  $("valo-jour").className = `s ${jour >= 0 ? "pos" : "neg"}`;
+  const pvPct = investi ? (pv / investi) * 100 : 0;
 
-  $("pv").textContent = eurosSignes(pv);
+  // En mode discret, chaque tuile met le pourcentage en avant à la place du
+  // montant — c'est la performance qu'on veut lire — et la tuile « Investi »,
+  // qui n'est qu'une somme, disparaît.
+  $("valo-k").textContent = discret ? "Variation du jour" : "Valorisation";
+  $("valo").textContent = discret ? pourcent(jour) : euros.format(valo);
+  $("valo").className = `v${discret ? ` ${jour >= 0 ? "pos" : "neg"}` : ""}`;
+  $("valo-jour").textContent = discret
+    ? "depuis la veille"
+    : `${eurosSignes(valo - veille)} aujourd'hui (${pourcent(jour)})`;
+  $("valo-jour").className = discret ? "s muted" : `s ${jour >= 0 ? "pos" : "neg"}`;
+
+  $("pv").textContent = discret ? (investi ? pourcent(pvPct) : "—") : eurosSignes(pv);
   $("pv").className = `v ${pv >= 0 ? "pos" : "neg"}`;
-  $("pv-pct").textContent = investi ? `${pourcent((pv / investi) * 100)} depuis l'achat` : "—";
-  $("pv-pct").className = `s ${pv >= 0 ? "pos" : "neg"}`;
+  $("pv-pct").textContent = investi
+    ? (discret ? "depuis l'achat" : `${pourcent(pvPct)} depuis l'achat`)
+    : "—";
+  $("pv-pct").className = discret ? "s muted" : `s ${pv >= 0 ? "pos" : "neg"}`;
 
-  $("investi").textContent = euros.format(investi);
+  // Masquée ne suffit pas : un élément `hidden` garde son texte, que la page
+  // contient toujours (copier-coller, inspecteur, lecteur d'écran). Le montant
+  // n'est donc pas écrit du tout en mode discret.
+  $("investi-tuile").hidden = discret;
+  $("investi").textContent = discret ? "" : euros.format(investi);
   $("investi-sub").textContent =
     `${positions.length} ligne${positions.length > 1 ? "s" : ""}` +
     (cours.maj ? ` · cours du ${new Date(cours.maj).toLocaleDateString("fr-FR")}` : " · cours jamais récupérés");
@@ -252,11 +287,24 @@ function rendre() {
   // calculer(). On ne l'affiche que si au moins une ligne en verse un.
   $("dividendes-tuile").hidden = !lignesAvecDividende;
   if (lignesAvecDividende) {
-    $("dividendes").textContent = euros.format(dividendes);
-    $("dividendes-sub").textContent =
-      `≈ ${pourcent(rendementMoyen).replace("+", "")} du portefeuille · ` +
-      `${lignesAvecDividende} ligne${lignesAvecDividende > 1 ? "s" : ""} concernée${lignesAvecDividende > 1 ? "s" : ""}`;
+    const lignesTxt = `${lignesAvecDividende} ligne${lignesAvecDividende > 1 ? "s" : ""} concernée${lignesAvecDividende > 1 ? "s" : ""}`;
+    $("dividendes-k").textContent = discret
+      ? "Rendement dividendes (estimation)"
+      : "Dividendes attendus (estimation)";
+    $("dividendes").textContent = discret
+      ? pourcent(rendementMoyen).replace("+", "")
+      : euros.format(dividendes);
+    $("dividendes-sub").textContent = discret
+      ? `du portefeuille · ${lignesTxt}`
+      : `≈ ${pourcent(rendementMoyen).replace("+", "")} du portefeuille · ${lignesTxt}`;
   }
+
+  // Les en-têtes suivent : « Valeur » et « Dividende » parlent d'euros.
+  $("th-valeur").textContent = discret ? "Poids" : "Valeur";
+  $("th-dividende").textContent = discret ? "Rendement" : "Dividende";
+  const btn = $("btn-discret");
+  btn.textContent = discret ? "Afficher les montants" : "Masquer les montants";
+  btn.setAttribute("aria-pressed", String(discret));
 
   dessinerTreemap(lignes);
 
@@ -270,12 +318,16 @@ function rendre() {
       : `<tr>
            <td class="nom">${l.nom}<span class="tick">${l.ticker}${l.manuel ? " · cours saisi" : ""}</span></td>
            <td>${sparkline(l.historique, l.pvPct >= 0)}</td>
-           <td>${euros.format(l.valo)}</td>
+           <td>${discret
+             ? `${valo ? Math.round((l.valo / valo) * 100) : 0} %`
+             : euros.format(l.valo)}</td>
            <td class="${l.pvPct >= 0 ? "pos" : "neg"}">${pourcent(l.pvPct)}</td>
            <td>${l.dividendeAnnuel > 0
-             ? `${euros.format(l.dividendeAnnuel)}<span class="tick">${
-                 l.dividendeManuel ? "saisi" : (l.rendement != null ? pourcent(l.rendement).replace("+", "") : "")
-               }</span>`
+             ? (discret
+                 ? `${l.rendement != null ? pourcent(l.rendement).replace("+", "") : "—"}<span class="tick">${l.dividendeManuel ? "saisi" : ""}</span>`
+                 : `${euros.format(l.dividendeAnnuel)}<span class="tick">${
+                     l.dividendeManuel ? "saisi" : (l.rendement != null ? pourcent(l.rendement).replace("+", "") : "")
+                   }</span>`)
              : '<span class="attente">—</span>'}</td>
            <td><button class="lien" data-edit="${positions.indexOf(positions.find(p => p.ticker === l.ticker))}">modifier</button></td>
          </tr>`)
@@ -370,6 +422,12 @@ $("f-supprimer").addEventListener("click", () => {
 
 $("f-annuler").addEventListener("click", () => $("dialogue").close());
 $("btn-ajouter").addEventListener("click", () => ouvrirForm(null));
+
+$("btn-discret").addEventListener("click", () => {
+  discret = !discret;
+  ecrireDiscret(discret);
+  rendre();
+});
 $("btn-ajouter-vide").addEventListener("click", () => ouvrirForm(null));
 
 $("tbody").addEventListener("click", (event) => {
